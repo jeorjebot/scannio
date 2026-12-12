@@ -1,0 +1,43 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/scannio-core",
+    "crates/scannio-vision",
+    "crates/scannio-capture",
+    "crates/scannio-export",
+    "crates/scannio-ocr",
+    "crates/scannio-cli",
+    "crates/scannio-gui",
+    "crates/scannio-scan",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+
+[workspace.dependencies]
+image = { version = "0.25", default-features = false, features = [
+    "jpeg",
+    "png",
+    "tiff",
+    "bmp",
+    "webp",
+] }
+rayon = "1.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+anyhow = "1"
+thiserror = "2"
+log = "0.4"
+env_logger = "0.11"
+clap = { version = "4", features = ["derive"] }
+zune-jpeg = "0.5"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

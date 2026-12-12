@@ -1,0 +1,4 @@
+# AVX2/FMA/BMI2 (Haswell e successivi, incluso l'i7-12700T): i cicli per pixel
+# della pipeline vengono vettorizzati a 256 bit dal compilatore.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]

@@ -1,0 +1,22 @@
+[package]
+name = "scannio-capture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+scannio-core = { path = "../scannio-core" }
+anyhow = { workspace = true }
+log = { workspace = true }
+image = { workspace = true }
+zune-jpeg = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Media_DirectShow",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }

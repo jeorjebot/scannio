@@ -1,0 +1,23 @@
+[package]
+name = "scannio-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "scannio-gui"
+path = "src/main.rs"
+
+[dependencies]
+scannio-core = { path = "../scannio-core" }
+scannio-vision = { path = "../scannio-vision" }
+scannio-capture = { path = "../scannio-capture" }
+scannio-export = { path = "../scannio-export" }
+scannio-ocr = { path = "../scannio-ocr" }
+scannio-scan = { path = "../scannio-scan" }
+anyhow = { workspace = true }
+log = { workspace = true }
+env_logger = { workspace = true }
+image = { workspace = true }
+eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts"] }
+egui = "0.29"

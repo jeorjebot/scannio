@@ -1,0 +1,42 @@
+# --- Rust build output ---
+target/
+**/target/
+
+# --- Packaging / build artifacts ---
+dist/
+
+# --- Local benchmark & test outputs ---
+bench_out/
+capture_test/
+baseline/
+
+# --- Scanned documents and generated data (private / large) ---
+scansione/
+scansioni/
+.samples-private/
+
+# --- Large sample imagery (kept out of git; use demo/ for small samples) ---
+samples/
+
+# --- Logs and ad-hoc debug dumps ---
+*.log
+test.log
+gui_err.txt
+gui_out.txt
+
+# --- OS metadata ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editors / IDEs ---
+.vscode/
+.idea/
+*.iml
+*.swp
+*~
+
+# --- Python tooling ---
+__pycache__/
+*.pyc
+.venv/

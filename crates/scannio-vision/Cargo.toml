@@ -1,0 +1,11 @@
+[package]
+name = "scannio-vision"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+scannio-core = { path = "../scannio-core" }
+rayon = { workspace = true }
+serde = { workspace = true }
+log = { workspace = true }
