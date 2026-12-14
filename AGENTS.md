@@ -98,7 +98,9 @@ internal type names.
 
 ## Before you commit
 
-`just check` builds the workspace and runs every test. Tests come first: a test
+`just check` builds the workspace and runs every test. `just check-linux` does
+the same on Linux in a Docker container, so a change to platform code can be
+checked from any machine; CI runs both on Linux, macOS and Windows. Tests come first: a test
 is watched failing before the code that makes it pass. `just lint` runs Clippy;
 upstream already has warnings, so it is advisory, but do not add new ones.
 

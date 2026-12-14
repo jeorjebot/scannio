@@ -31,3 +31,8 @@ demo: build
 # List the cameras the system sees
 devices: build
     ./target/release/scannio devices
+
+# Build and test on Linux in a container (needs Docker)
+check-linux:
+    docker build -q -t scannio-linux-check -f tools/docker/linux-check.Dockerfile tools/docker
+    docker run --rm -v "$PWD":/src -w /src -v scannio-linux-target:/target -v scannio-cargo-registry:/usr/local/cargo/registry -e CARGO_TARGET_DIR=/target scannio-linux-check sh -c 'cargo build --workspace && cargo test --workspace'
