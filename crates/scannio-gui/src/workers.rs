@@ -422,9 +422,9 @@ pub fn camera_thread(shared: Arc<Shared>, tx: Sender<Msg>, jobs: Sender<Job>, ct
 
 /// The camera size from `SCANNIO_RESOLUTION` (`4608x3456`, or `max` for the
 /// largest format). Without it: 3264×2448 at 8 fps (IRIScan Desk) on Windows,
-/// the largest format the camera offers on macOS.
+/// the largest format the camera offers on macOS and Linux.
 fn camera_size() -> (u32, u32, u32) {
-    let default = if cfg!(target_os = "macos") { (0, 0, 0) } else { (3264, 2448, 8) };
+    let default = if cfg!(windows) { (3264, 2448, 8) } else { (0, 0, 0) };
     parse_resolution(std::env::var("SCANNIO_RESOLUTION").ok().as_deref(), default)
 }
 

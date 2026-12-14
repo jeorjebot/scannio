@@ -9,7 +9,9 @@
 //! non c'è alcuna decodifica da fare.
 //!
 //! On macOS capture goes through AVFoundation (module `avf`): the camera does
-//! not hand over its original MJPEG, so frames arrive already decoded.
+//! not hand over its original MJPEG, so frames arrive already decoded. On
+//! Linux it goes through V4L2 (module `v4l2`), which, like Media Foundation,
+//! hands over the camera's MJPEG.
 
 use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -32,6 +34,9 @@ mod lamp;
 pub use lamp::set_lamp;
 #[cfg(target_os = "macos")]
 mod avf;
+mod modes;
+#[cfg(target_os = "linux")]
+mod v4l2;
 
 /// Lamp: the extension-unit command exists only on Windows (IRIScan Desk).
 #[cfg(not(windows))]
@@ -132,11 +137,19 @@ pub fn list_devices(ffmpeg: Option<&Path>) -> Result<Vec<DeviceInfo>> {
             .map(|name| DeviceInfo { name, alternative: None })
             .collect());
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = ffmpeg;
+        return Ok(v4l2::list_devices()?
+            .into_iter()
+            .map(|(name, path)| DeviceInfo { name, alternative: Some(path) })
+            .collect());
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     list_devices_windows(ffmpeg)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn list_devices_windows(ffmpeg: Option<&Path>) -> Result<Vec<DeviceInfo>> {
     #[cfg(windows)]
     if let Ok(names) = mf::list_devices() {
@@ -189,11 +202,16 @@ pub fn list_formats(device: &str, ffmpeg: Option<&Path>) -> Result<Vec<VideoForm
         let _ = ffmpeg;
         return avf::list_formats(device);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = ffmpeg;
+        return v4l2::list_formats(device);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     list_formats_dshow(device, ffmpeg)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn list_formats_dshow(device: &str, ffmpeg: Option<&Path>) -> Result<Vec<VideoFormat>> {
     let exe = ffmpeg_path(ffmpeg)?;
     let out = Command::new(&exe)
@@ -251,6 +269,8 @@ enum Backend {
     Mf(mf::Reader),
     #[cfg(target_os = "macos")]
     Avf(avf::Reader),
+    #[cfg(target_os = "linux")]
+    V4l2(v4l2::Reader),
     Ffmpeg {
         child: Child,
         stdout: BufReader<std::process::ChildStdout>,
@@ -316,6 +336,29 @@ impl Camera {
                 frames: 0,
             });
         }
+        #[cfg(target_os = "linux")]
+        if std::env::var("SCANNIO_CAPTURE").map_or(true, |v| v != "ffmpeg") {
+            match v4l2::Reader::open(config.device.as_deref(), config.width, config.height) {
+                Ok((reader, name)) => {
+                    let mut cam = Camera {
+                        config: CaptureConfig {
+                            device: Some(name),
+                            width: reader.width,
+                            height: reader.height,
+                            fps: reader.fps,
+                            ..config.clone()
+                        },
+                        backend: Backend::V4l2(reader),
+                        frames: 0,
+                    };
+                    match cam.grab() {
+                        Ok(_) => return Ok(cam),
+                        Err(e) => log::warn!("V4L2 sends no usable frames ({e:#}): using ffmpeg"),
+                    }
+                }
+                Err(e) => log::warn!("V4L2 capture not available ({e:#}): using ffmpeg"),
+            }
+        }
         Self::open_ffmpeg(config)
     }
 
@@ -329,15 +372,13 @@ impl Camera {
                 .map(|d| d.name)
                 .ok_or_else(|| anyhow!("nessuna videocamera trovata"))?,
         };
-        // DirectShow on Windows, AVFoundation on macOS (only as a fallback).
-        let (input_format, input, extra): (&str, String, &[&str]) = if cfg!(target_os = "macos") {
-            ("avfoundation", format!("{device}:none"), &[])
-        } else {
-            ("dshow", format!("video={device}"), &["-rtbufsize", "512M"])
-        };
+        // On Linux ffmpeg wants the node's path, not the camera's name.
+        #[cfg(target_os = "linux")]
+        let device = v4l2::device_path(&device).unwrap_or(device);
+        let (input_format, input, extra) = modes::ffmpeg_input(modes::Os::current(), &device);
         let mut cmd = Command::new(&exe);
-        cmd.args(["-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay", "-f", input_format])
-            .args(extra)
+        cmd.args(["-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay", "-f", &input_format])
+            .args(&extra)
             .args([
             "-video_size",
             &format!("{}x{}", config.width, config.height),
@@ -400,6 +441,14 @@ impl Camera {
             }
             #[cfg(target_os = "macos")]
             Backend::Avf(r) => r.next()?.to_rgb()?.data,
+            #[cfg(target_os = "linux")]
+            Backend::V4l2(r) => {
+                let (px, fw, fh) = r.with_frame(|j| decode_jpeg(j, ColorSpace::RGB))?;
+                if (fw, fh) != (w, h) {
+                    bail!("frame {fw}x{fh}, expected {w}x{h}");
+                }
+                px
+            }
             Backend::Ffmpeg {
                 child,
                 stdout,
@@ -445,6 +494,12 @@ impl Camera {
                 self.count_frame(&small.data);
                 Gray::from_rgb(&small)
             }
+            #[cfg(target_os = "linux")]
+            Backend::V4l2(r) => {
+                let (px, w, h) = r.with_frame(|j| decode_jpeg(j, ColorSpace::Luma))?;
+                self.count_frame(&px);
+                Gray::from_vec(w, h, px)
+            }
             Backend::Ffmpeg { .. } => Gray::from_rgb(&self.grab()?),
         };
         Ok(downscale_to(&gray, max_side).0)
@@ -458,6 +513,8 @@ impl Camera {
             Backend::Mf(r) => Source::Jpeg(r.with_frame(|j| Ok(j.to_vec()))?),
             #[cfg(target_os = "macos")]
             Backend::Avf(r) => Source::Pixels(r.next()?),
+            #[cfg(target_os = "linux")]
+            Backend::V4l2(r) => Source::Jpeg(r.with_frame(|j| Ok(j.to_vec()))?),
             Backend::Ffmpeg { .. } => Source::Rgb(self.grab()?),
         };
         let image = match &source {
@@ -534,7 +591,7 @@ fn box_down(src: &Rgb, max_side: usize) -> Rgb {
 }
 
 enum Source {
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     Jpeg(Vec<u8>),
     /// A frame already decoded by the system (macOS), converted only when a shot is taken.
     #[cfg(target_os = "macos")]

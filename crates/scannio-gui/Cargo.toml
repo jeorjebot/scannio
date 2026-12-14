@@ -21,3 +21,8 @@ env_logger = { workspace = true }
 image = { workspace = true }
 eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts"] }
 egui = "0.29"
+
+# On Linux winit needs a windowing system: both are enabled, the one in use is
+# picked at run time.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }

@@ -38,6 +38,7 @@ use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObject, NSObjectProtoc
 use rayon::prelude::*;
 use scannio_core::image::Rgb;
 
+use crate::modes::{self, Mode};
 use crate::VideoFormat;
 
 // ---------------------------------------------------------------------------
@@ -234,22 +235,18 @@ fn find(device: Option<&str>) -> Result<Retained<AVCaptureDevice>> {
 /// The device's formats, largest first; for each size, the highest frame rate.
 pub fn list_formats(device: &str) -> Result<Vec<VideoFormat>> {
     let dev = find(Some(device))?;
-    let mut out: Vec<VideoFormat> = Vec::new();
-    for f in unsafe { dev.formats() }.to_vec() {
-        let (width, height) = dims(&f);
-        let fps = fastest(&f)
-            .map_or(0.0, |r| unsafe { r.maxFrameRate() })
-            .round() as u32;
-        match out
-            .iter_mut()
-            .find(|v| (v.width, v.height) == (width, height))
-        {
-            Some(v) => v.fps = v.fps.max(fps),
-            None => out.push(VideoFormat { width, height, fps }),
-        }
-    }
-    out.sort_by(|a, b| (b.width * b.height).cmp(&(a.width * a.height)));
-    Ok(out)
+    let all: Vec<Mode> = unsafe { dev.formats() }
+        .to_vec()
+        .iter()
+        .map(|f| {
+            let (width, height) = dims(f);
+            let fps = fastest(f)
+                .map_or(0.0, |r| unsafe { r.maxFrameRate() })
+                .round() as u32;
+            Mode { mjpeg: false, width, height, fps }
+        })
+        .collect();
+    Ok(modes::formats(&all))
 }
 
 /// Camera permission: asks for it if it has not been decided yet.
