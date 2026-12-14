@@ -86,7 +86,7 @@ fn toolbar(app: &mut App, ctx: &egui::Context, actions: &mut Vec<Action>) {
                 let sel = app.selection();
                 let n = sel.len();
                 if n == 0 {
-                    ui.label(RichText::new("Clic per selezionare · Ctrl/Maiusc per più pagine · trascina per riordinare").color(MUTED));
+                    ui.label(RichText::new(format!("Clic per selezionare · {}/Maiusc per più pagine · trascina per riordinare", crate::CMD)).color(MUTED));
                 } else {
                     ui.label(RichText::new(if n == 1 { "1 pagina selezionata".to_string() } else { format!("{n} pagine selezionate") }).strong());
                     ui.add_space(S2);
@@ -325,7 +325,7 @@ fn apply(app: &mut App, actions: Vec<Action>) {
                     let last = app.project.documents.last().unwrap().id;
                     app.set_scan_doc(last);
                 }
-                app.toast("Documento eliminato · Ctrl+Z per annullare", MUTED);
+                app.toast(format!("Documento eliminato · {}+Z per annullare", crate::CMD), MUTED);
             }
             Action::ScanHere(doc) => {
                 app.set_scan_doc(doc);

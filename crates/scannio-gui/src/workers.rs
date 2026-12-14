@@ -284,7 +284,8 @@ pub fn camera_thread(shared: Arc<Shared>, tx: Sender<Msg>, jobs: Sender<Job>, ct
             camera = None;
         }
         if camera.is_none() {
-            let cfg = scannio_capture::CaptureConfig { device: device.clone(), width: 3264, height: 2448, fps: 8, ffmpeg: None };
+            let (width, height, fps) = camera_size();
+            let cfg = scannio_capture::CaptureConfig { device: device.clone(), width, height, fps, ffmpeg: None };
             match scannio_capture::LiveCamera::open(&cfg, 640) {
                 Ok(cam) => {
                     send(Msg::CamReady(format!("{}×{}", cam.config().width, cam.config().height)));
@@ -419,6 +420,27 @@ pub fn camera_thread(shared: Arc<Shared>, tx: Sender<Msg>, jobs: Sender<Job>, ct
 // Coda di elaborazione
 // ---------------------------------------------------------------------------
 
+/// The camera size from `SCANNIO_RESOLUTION` (`4608x3456`, or `max` for the
+/// largest format). Without it: 3264×2448 at 8 fps (IRIScan Desk) on Windows,
+/// the largest format the camera offers on macOS.
+fn camera_size() -> (u32, u32, u32) {
+    let default = if cfg!(target_os = "macos") { (0, 0, 0) } else { (3264, 2448, 8) };
+    parse_resolution(std::env::var("SCANNIO_RESOLUTION").ok().as_deref(), default)
+}
+
+/// `(width, height, fps)` from a `WxH` or `max` value; `(0, 0, 0)` means the
+/// largest format, and anything unreadable falls back to `default`.
+fn parse_resolution(value: Option<&str>, default: (u32, u32, u32)) -> (u32, u32, u32) {
+    match value.map(str::trim) {
+        Some(v) if v.eq_ignore_ascii_case("max") => (0, 0, 0),
+        Some(v) => v
+            .split_once('x')
+            .and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?, 0)))
+            .unwrap_or(default),
+        None => default,
+    }
+}
+
 pub fn process_thread(shared: Arc<Shared>, rx: Receiver<Job>, tx: Sender<Msg>, ctx: egui::Context) {
     let mut scanner = Scanner::new(ScanOptions { dpi: shared.dpi, skip_duplicates: true, ..Default::default() });
     for job in rx {
@@ -548,5 +570,31 @@ pub fn loader_thread(dir: PathBuf, rx: Receiver<Load>, tx: Sender<Msg>, ctx: egu
             Err(e) => log::warn!("{rel}: {e}"),
         }
         ctx.request_repaint();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_resolution;
+
+    const DEFAULT: (u32, u32, u32) = (3264, 2448, 8);
+
+    #[test]
+    fn resolution_defaults_when_unset_or_unreadable() {
+        assert_eq!(parse_resolution(None, DEFAULT), DEFAULT);
+        assert_eq!(parse_resolution(Some("big"), DEFAULT), DEFAULT);
+        assert_eq!(parse_resolution(Some("4608x"), DEFAULT), DEFAULT);
+    }
+
+    #[test]
+    fn resolution_max_means_largest_format() {
+        assert_eq!(parse_resolution(Some("max"), DEFAULT), (0, 0, 0));
+        assert_eq!(parse_resolution(Some("MAX"), DEFAULT), (0, 0, 0));
+    }
+
+    #[test]
+    fn resolution_reads_width_by_height() {
+        assert_eq!(parse_resolution(Some("4608x3456"), DEFAULT), (4608, 3456, 0));
+        assert_eq!(parse_resolution(Some(" 1920 x 1080 "), DEFAULT), (1920, 1080, 0));
     }
 }

@@ -337,7 +337,7 @@ fn controls(app: &mut App, ed: &mut Editor, ctx: &egui::Context) -> Option<Nav> 
 
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                 ui.horizontal(|ui| {
-                    kbd(ui, "Ctrl+Z");
+                    kbd(ui, &format!("{}+Z", crate::CMD));
                     ui.label(RichText::new("annulla ·").small().color(MUTED));
                     kbd(ui, "R");
                     ui.label(RichText::new("ruota ·").small().color(MUTED));

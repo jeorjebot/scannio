@@ -410,7 +410,7 @@ impl App {
         self.checkpoint();
         let n = self.project.take_pages(ids).len();
         self.selected.clear();
-        self.toast(format!("{n} {} eliminat{} · Ctrl+Z per annullare", if n == 1 { "pagina" } else { "pagine" }, if n == 1 { "a" } else { "e" }), MUTED);
+        self.toast(format!("{n} {} eliminat{} · {CMD}+Z per annullare", if n == 1 { "pagina" } else { "pagine" }, if n == 1 { "a" } else { "e" }), MUTED);
     }
 
     pub fn retake(&mut self, id: u64) {
@@ -778,7 +778,7 @@ impl App {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let total: usize = self.project.documents.iter().map(|d| d.pages.len()).sum();
-                        if primary(ui, "Esporta…").on_hover_text("Ctrl+S").clicked() {
+                        if primary(ui, "Esporta…").on_hover_text(format!("{CMD}+S")).clicked() {
                             self.open_export();
                         }
                         ui.add_space(S2);
@@ -882,7 +882,7 @@ impl App {
                         ui.label(RichText::new(label).color(MUTED));
                         ui.ctx().request_repaint_after(Duration::from_millis(33));
                     } else if !dlg.results.is_empty() && button(ui, "Apri cartella").clicked() {
-                        let _ = std::process::Command::new("explorer").arg(&dlg.folder).spawn();
+                        open_folder(&dlg.folder);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let n = dlg.docs.len();
@@ -1012,12 +1012,28 @@ impl eframe::App for App {
     }
 }
 
+/// The command key as the system names it: ⌘ on macOS, Ctrl elsewhere.
+pub const CMD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
+
 pub fn to_color(img: &Rgb) -> ColorImage {
     ColorImage::from_rgb([img.w, img.h], &img.data)
 }
 
+/// Opens the folder in the system's file manager.
+fn open_folder(dir: impl AsRef<std::ffi::OsStr>) {
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(opener).arg(dir.as_ref()).spawn();
+}
+
 fn default_export_dir() -> PathBuf {
     std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
         .map(|h| PathBuf::from(h).join("Documents").join("scannio"))
         .unwrap_or_else(|| PathBuf::from("scansioni"))
 }
